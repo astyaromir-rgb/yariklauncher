@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Yarik Strike Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Yarik Strike")]
 [assembly: System.Reflection.AssemblyCompany("Yarik Projects")]
-[assembly: System.Reflection.AssemblyVersion("3.3.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.3.2.0")]
+[assembly: System.Reflection.AssemblyVersion("3.3.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.3.3.0")]
 
 namespace YarikLauncher
 {
@@ -231,6 +231,7 @@ namespace YarikLauncher
         private readonly Button btnUseVersion = new Button();
         private readonly ListBox listLaunchers = new ListBox();
         private readonly Label lblLauncherInfo = new Label();
+        private TextBox txtLauncherLog;
         private readonly Button btnDownloadLauncher = new Button();
         private readonly Button btnUseLauncher = new Button();
         private readonly Button btnRefreshLaunchers = new Button();
@@ -374,9 +375,27 @@ namespace YarikLauncher
             p.Controls.Add(listLaunchers);
 
             lblLauncherInfo.Location = new Point(10, 340);
-            lblLauncherInfo.Size = new Size(560, 46);
+            lblLauncherInfo.Size = new Size(560, 30);
             lblLauncherInfo.ForeColor = Fg;
             p.Controls.Add(lblLauncherInfo);
+
+            var lblChg2 = new Label
+            {
+                Text = "ЧТО НОВОГО",
+                Location = new Point(10, 372), AutoSize = true, ForeColor = Accent
+            };
+            p.Controls.Add(lblChg2);
+
+            txtLauncherLog = new TextBox();
+            txtLauncherLog.Location = new Point(10, 392);
+            txtLauncherLog.Size = new Size(560, 88);
+            txtLauncherLog.Multiline = true;
+            txtLauncherLog.ReadOnly = true;
+            txtLauncherLog.ScrollBars = ScrollBars.Vertical;
+            txtLauncherLog.BackColor = Color.FromArgb(9, 12, 10);
+            txtLauncherLog.ForeColor = Color.FromArgb(160, 205, 170);
+            txtLauncherLog.BorderStyle = BorderStyle.FixedSingle;
+            p.Controls.Add(txtLauncherLog);
 
             btnDownloadLauncher.Text = "СКАЧАТЬ";
             btnDownloadLauncher.Location = new Point(10, 492);
@@ -479,6 +498,29 @@ namespace YarikLauncher
             return listLaunchers.Items[listLaunchers.SelectedIndex] as VerEntry;
         }
 
+        private static string LauncherReleaseNote(string ver)
+        {
+            string v = (ver ?? "").Trim().ToLowerInvariant();
+            if (v.StartsWith("v")) v = v.Substring(1);
+            switch (v)
+            {
+                case "3.0.0": return "первая сборка лаунчера: вкладки Игра, Моды, Карты, Текстуры и модели, Версии.";
+                case "3.1.0": return "проверка обновлений лаунчера из GitHub Releases, скачивание пакета.";
+                case "3.1.1": return "исправлено SSL/TLS: принудительный TLS 1.2, соединение с GitHub больше не падает с ошибкой защищённого канала.";
+                case "3.1.2": return "мелкие правки обновления и логов.";
+                case "3.1.3": return "стабильная работа проверки обновлений.";
+                case "3.2.0": return "реальный прогресс загрузки: шаги берутся из boot_progress.txt вместо таймера.";
+                case "3.2.1": return "встроенная версия игры помечается отдельно и не выбирается как стабильная; changelog игры берётся из versions.json.";
+                case "3.2.2": return "исправлено определение беты по имени версии (дефис), поиск versions.json в трёх местах, восстановлен DefaultVersionUrl.";
+                case "3.2.3": return "убраны сборки-заглушки 2.6.0–2.9.0 из манифеста.";
+                case "3.3.0": return "самообновление: лаунчер сам скачивает, распаковывает и заменяет exe, затем перезапускается. Сбрасывает старые копии.";
+                case "3.3.1": return "игре ставится приоритет BelowNormal — система не лагает при запущенной игре.";
+                case "3.3.2": return "вкладка Лаунчер: выбор версии лаунчера, откат ниже 3.3.2 запрещён.";
+                default:
+                    if (v.StartsWith("3.3.")) return "вкладка Лаунчер и самообновление.";
+                    return "";
+            }
+        }
         private void ShowLauncherInfo()
         {
             var v = SelectedLauncher();
@@ -493,6 +535,12 @@ namespace YarikLauncher
             bool blocked = CompareVer(v.Name, MinLauncherVersion) < 0;
             string state = current ? "эта версия запущена" : (blocked ? "ниже минимума " + MinLauncherVersion : "можно переключиться");
             lblLauncherInfo.Text = "версия " + v.Name + "\r\n" + state + (v.Bytes > 0 ? "   ·   " + (v.Bytes / 1024) + " КБ" : "");
+            if (txtLauncherLog != null)
+            {
+                string notes = v.Notes;
+                if (string.IsNullOrWhiteSpace(notes)) notes = LauncherReleaseNote(v.Name);
+                txtLauncherLog.Text = string.IsNullOrWhiteSpace(notes) ? "изменения не указаны" : notes;
+            }
             btnDownloadLauncher.Enabled = !current && v.Url.Length > 0;
             btnUseLauncher.Enabled = !current && !blocked && v.Url.Length > 0;
         }
@@ -1437,7 +1485,7 @@ namespace YarikLauncher
             catch { return 0; }
         }
 
-        private const string LauncherVersion = "3.3.2";
+        private const string LauncherVersion = "3.3.3";
         private const string LauncherRepo = "https://github.com/astyaromir-rgb/yariklauncher";
         private const string LauncherLatestApi = "https://api.github.com/repos/astyaromir-rgb/yariklauncher/releases/latest";
 
