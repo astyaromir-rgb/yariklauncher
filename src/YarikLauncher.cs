@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Yarik Strike Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Yarik Strike")]
 [assembly: System.Reflection.AssemblyCompany("Yarik Projects")]
-[assembly: System.Reflection.AssemblyVersion("3.2.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.2.2.0")]
+[assembly: System.Reflection.AssemblyVersion("3.3.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.3.2.0")]
 
 namespace YarikLauncher
 {
@@ -117,6 +117,7 @@ namespace YarikLauncher
             RefreshLists();
             LoadVersions(false);
             EnsureStableDefault();
+            LoadLauncherVersions(false);
             CheckLauncherUpdate();
 
             if (args.Length > 0 && args[0] == "--versions" && tabsMain != null && tabsMain.TabPages.Count > 4)
@@ -209,6 +210,9 @@ namespace YarikLauncher
             pAssets.Controls.Add(Box(listModels, 288, 8, 270, 300, "МОДЕЛИ"));
 
 
+            var pLch = new TabPage("Лаунчер") { BackColor = Bg };
+            tabs.TabPages.Add(pLch);
+            BuildLauncherTab(pLch);
             var pVers = new TabPage("Версии") { BackColor = Bg };
             tabs.TabPages.Add(pVers);
             BuildVersionsTab(pVers);
@@ -225,6 +229,12 @@ namespace YarikLauncher
         private readonly Button btnDownload = new Button();
         private readonly Button btnRefreshVers = new Button();
         private readonly Button btnUseVersion = new Button();
+        private readonly ListBox listLaunchers = new ListBox();
+        private readonly Label lblLauncherInfo = new Label();
+        private readonly Button btnDownloadLauncher = new Button();
+        private readonly Button btnUseLauncher = new Button();
+        private readonly Button btnRefreshLaunchers = new Button();
+        private static readonly List<VerEntry> launcherVersions = new List<VerEntry>();
         private readonly CheckBox chkLatestBeta = new CheckBox();
         private string activeVersion = "";
         private TabControl tabsMain;
@@ -324,6 +334,195 @@ namespace YarikLauncher
             p.Controls.Add(chkLatestBeta);
         }
 
+        private const string MinLauncherVersion = "3.3.2";
+
+        private void BuildLauncherTab(TabPage p)
+        {
+            var lbl = new Label
+            {
+                Text = "ВЕРСИИ ЛАУНЧЕРА · ниже " + MinLauncherVersion + " переключиться нельзя",
+                Location = new Point(10, 10), AutoSize = true, ForeColor = Muted
+            };
+            p.Controls.Add(lbl);
+
+            listLaunchers.Location = new Point(10, 32);
+            listLaunchers.Size = new Size(560, 300);
+            listLaunchers.BackColor = Panel;
+            listLaunchers.ForeColor = Fg;
+            listLaunchers.BorderStyle = BorderStyle.FixedSingle;
+            listLaunchers.DrawMode = DrawMode.OwnerDrawFixed;
+            listLaunchers.ItemHeight = 22;
+            listLaunchers.SelectedIndexChanged += delegate { ShowLauncherInfo(); };
+            listLaunchers.DrawItem += delegate(object s, DrawItemEventArgs e)
+            {
+                if (e.Index < 0) return;
+                var v = listLaunchers.Items[e.Index] as VerEntry;
+                if (v == null) return;
+                var back = e.State.HasFlag(DrawItemState.Selected) ? Color.FromArgb(34, 48, 36) : Panel;
+                using (var b = new SolidBrush(back)) e.Graphics.FillRectangle(b, e.Bounds);
+                bool current = CompareVer(v.Name, LauncherVersion) == 0;
+                bool blocked = CompareVer(v.Name, MinLauncherVersion) < 0;
+                Color c = blocked ? Color.FromArgb(120, 130, 125) : (current ? Accent : Fg);
+                string mark = current ? "● " : (blocked ? "✕ " : "  ");
+                using (var b = new SolidBrush(c))
+                    e.Graphics.DrawString(mark + v.Name, e.Font, b, e.Bounds.X + 6, e.Bounds.Y + 3);
+                string right = current ? "текущая" : (blocked ? "ниже " + MinLauncherVersion : "");
+                if (right.Length > 0)
+                    using (var b = new SolidBrush(blocked ? Color.FromArgb(120, 130, 125) : Accent))
+                        e.Graphics.DrawString(right, e.Font, b, e.Bounds.Right - 150, e.Bounds.Y + 3);
+            };
+            p.Controls.Add(listLaunchers);
+
+            lblLauncherInfo.Location = new Point(10, 340);
+            lblLauncherInfo.Size = new Size(560, 46);
+            lblLauncherInfo.ForeColor = Fg;
+            p.Controls.Add(lblLauncherInfo);
+
+            btnDownloadLauncher.Text = "СКАЧАТЬ";
+            btnDownloadLauncher.Location = new Point(10, 492);
+            btnDownloadLauncher.Size = new Size(150, 34);
+            btnDownloadLauncher.BackColor = Color.FromArgb(30, 50, 34);
+            btnDownloadLauncher.ForeColor = Accent;
+            btnDownloadLauncher.FlatStyle = FlatStyle.Flat;
+            btnDownloadLauncher.FlatAppearance.BorderColor = Line;
+            btnDownloadLauncher.Click += delegate { DownloadSelectedLauncher(); };
+            p.Controls.Add(btnDownloadLauncher);
+
+            btnUseLauncher.Text = "ПЕРЕКЛЮЧИТЬСЯ НА ЭТУ";
+            btnUseLauncher.Location = new Point(170, 492);
+            btnUseLauncher.Size = new Size(230, 34);
+            btnUseLauncher.BackColor = Color.FromArgb(26, 34, 28);
+            btnUseLauncher.ForeColor = Fg;
+            btnUseLauncher.FlatStyle = FlatStyle.Flat;
+            btnUseLauncher.FlatAppearance.BorderColor = Line;
+            btnUseLauncher.Click += delegate { SwitchToLauncher(); };
+            p.Controls.Add(btnUseLauncher);
+
+            btnRefreshLaunchers.Text = "ОБНОВИТЬ СПИСОК";
+            btnRefreshLaunchers.Location = new Point(410, 492);
+            btnRefreshLaunchers.Size = new Size(160, 34);
+            btnRefreshLaunchers.BackColor = Color.FromArgb(26, 34, 28);
+            btnRefreshLaunchers.ForeColor = Fg;
+            btnRefreshLaunchers.FlatStyle = FlatStyle.Flat;
+            btnRefreshLaunchers.FlatAppearance.BorderColor = Line;
+            btnRefreshLaunchers.Click += delegate { LoadLauncherVersions(true); };
+            p.Controls.Add(btnRefreshLaunchers);
+        }
+
+        private void LoadLauncherVersions(bool log)
+        {
+            if (log) Log("запрос версий лаунчера…");
+            var th = new Thread(delegate()
+            {
+                var found = new List<VerEntry>();
+                try
+                {
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                    var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/astyaromir-rgb/yariklauncher/releases?per_page=100");
+                    req.UserAgent = "YarikStrikeLauncher/" + LauncherVersion;
+                    req.Timeout = 15000;
+                    req.ReadWriteTimeout = 20000;
+                    string json;
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        json = sr.ReadToEnd();
+
+                    var parts = Regex.Split(json, "\"tag_name\"\\s*:\\s*\"");
+                    for (int i = 1; i < parts.Length; i++)
+                    {
+                        string chunk = parts[i];
+                        var mt = Regex.Match(chunk, "^v?([^\"]+)");
+                        if (!mt.Success) continue;
+                        string name = mt.Groups[1].Value.Trim();
+                        if (name.Length == 0 || name.IndexOf("editor", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+
+                        var mu = Regex.Match(chunk, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"");
+                        var mb = Regex.Match(chunk, "\"body\"\\s*:\\s*\"([^\"]*)\"");
+                        var ms = Regex.Match(chunk, "\"size\"\\s*:\\s*(\\d+)");
+
+                        string notes = mb.Success ? mb.Groups[1].Value.Replace("\\r\\n", " ").Replace("\\n", " ").Replace("\\\"", "\"") : "";
+                        found.Add(new VerEntry
+                        {
+                            Name = name,
+                            Beta = false,
+                            Url = mu.Success ? mu.Groups[1].Value : "",
+                            Notes = notes,
+                            Bytes = ms.Success ? long.Parse(ms.Groups[1].Value) : 0
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate { Log("не удалось получить версии лаунчера: " + ex.Message); });
+                }
+
+                found.Sort(delegate(VerEntry a, VerEntry b) { return CompareVer(b.Name, a.Name); });
+
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    launcherVersions.Clear();
+                    launcherVersions.AddRange(found);
+                    listLaunchers.Items.Clear();
+                    foreach (var v in launcherVersions) listLaunchers.Items.Add(v);
+                    if (listLaunchers.Items.Count > 0) listLaunchers.SelectedIndex = 0;
+                    ShowLauncherInfo();
+                    if (log) Log("версий лаунчера найдено: " + launcherVersions.Count);
+                });
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        private VerEntry SelectedLauncher()
+        {
+            if (listLaunchers.SelectedIndex < 0) return null;
+            return listLaunchers.Items[listLaunchers.SelectedIndex] as VerEntry;
+        }
+
+        private void ShowLauncherInfo()
+        {
+            var v = SelectedLauncher();
+            if (v == null)
+            {
+                lblLauncherInfo.Text = "версия не выбрана";
+                btnDownloadLauncher.Enabled = false;
+                btnUseLauncher.Enabled = false;
+                return;
+            }
+            bool current = CompareVer(v.Name, LauncherVersion) == 0;
+            bool blocked = CompareVer(v.Name, MinLauncherVersion) < 0;
+            string state = current ? "эта версия запущена" : (blocked ? "ниже минимума " + MinLauncherVersion : "можно переключиться");
+            lblLauncherInfo.Text = "версия " + v.Name + "\r\n" + state + (v.Bytes > 0 ? "   ·   " + (v.Bytes / 1024) + " КБ" : "");
+            btnDownloadLauncher.Enabled = !current && v.Url.Length > 0;
+            btnUseLauncher.Enabled = !current && !blocked && v.Url.Length > 0;
+        }
+
+        private void DownloadSelectedLauncher()
+        {
+            var v = SelectedLauncher();
+            if (v == null || v.Url.Length == 0) { Log("версия лаунчера не выбрана"); return; }
+            if (CompareVer(v.Name, MinLauncherVersion) < 0)
+            {
+                MessageBox.Show(this, "Откат на версию ниже " + MinLauncherVersion + " запрещён: в ней нет этой функции.",
+                    "Слишком старая версия", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            DownloadLauncherUpdate(v.Name, v.Url);
+        }
+
+        private void SwitchToLauncher()
+        {
+            var v = SelectedLauncher();
+            if (v == null) { Log("версия лаунчера не выбрана"); return; }
+            if (CompareVer(v.Name, MinLauncherVersion) < 0)
+            {
+                MessageBox.Show(this, "Откат на версию ниже " + MinLauncherVersion + " запрещён: в ней нет этой вкладки.",
+                    "Слишком старая версия", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (CompareVer(v.Name, LauncherVersion) == 0) { Log("эта версия уже запущена"); return; }
+            DownloadLauncherUpdate(v.Name, v.Url);
+        }
         private void BuildVersionsTab(TabPage p)
         {
             var lbl = new Label
@@ -1238,7 +1437,7 @@ namespace YarikLauncher
             catch { return 0; }
         }
 
-        private const string LauncherVersion = "3.2.2";
+        private const string LauncherVersion = "3.3.2";
         private const string LauncherRepo = "https://github.com/astyaromir-rgb/yariklauncher";
         private const string LauncherLatestApi = "https://api.github.com/repos/astyaromir-rgb/yariklauncher/releases/latest";
 
