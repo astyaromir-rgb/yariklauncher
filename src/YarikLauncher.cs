@@ -111,6 +111,7 @@ namespace YarikLauncher
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
 
+            CleanupOldLaunchers();
             BuildUi();
             LoadSettings();
             RefreshLists();
@@ -1300,7 +1301,9 @@ namespace YarikLauncher
                     Process.Start(LauncherRepo + "/releases");
                     return;
                 }
+                Log("скачивание обновления лаунчера " + version + "…");
                 string dir = Path.Combine(Path.GetTempPath(), "yarik-launcher-" + version);
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
                 Directory.CreateDirectory(dir);
                 string zip = Path.Combine(dir, "launcher-" + version + ".zip");
 
@@ -1314,12 +1317,27 @@ namespace YarikLauncher
                 if (Directory.Exists(unpack)) Directory.Delete(unpack, true);
                 ZipFile.ExtractToDirectory(zip, unpack);
 
-                Log("обновление лаунчера скачано: " + unpack);
-                Process.Start("explorer.exe", unpack);
-                MessageBox.Show(this,
-                    "Обновление скачано в:\r\n" + unpack +
-                    "\r\n\r\nЗамените файл YarikLauncher.exe на новый из этой папки.",
-                    "Обновление готово", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string newExe = null;
+                foreach (string candidate in Directory.GetFiles(unpack, "*.exe", SearchOption.AllDirectories))
+                {
+                    if (string.Equals(Path.GetFileName(candidate), "YarikLauncher.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        newExe = candidate;
+                        break;
+                    }
+                }
+                if (newExe == null)
+                {
+                    var any = Directory.GetFiles(unpack, "*.exe", SearchOption.AllDirectories);
+                    if (any.Length > 0) newExe = any[0];
+                }
+                if (newExe == null)
+                {
+                    throw new Exception("в архиве обновления нет exe");
+                }
+
+                Log("обновление скачано, устанавливаю…");
+                ApplyLauncherUpdate(newExe, unpack);
             }
             catch (Exception ex)
             {
@@ -1327,6 +1345,63 @@ namespace YarikLauncher
                 MessageBox.Show(this, "Не удалось скачать обновление: " + ex.Message,
                     "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private void CleanupOldLaunchers()
+        {
+            try
+            {
+                var olds = Directory.GetFiles(baseDir, "YarikLauncher.old-*.exe");
+                if (olds.Length <= 2) return;
+                Array.Sort(olds, StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < olds.Length - 2; i++)
+                {
+                    try { File.Delete(olds[i]); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        private void ApplyLauncherUpdate(string newExe, string unpackDir)
+        {
+            string curExe = Application.ExecutablePath;
+            if (string.IsNullOrEmpty(curExe))
+                curExe = Path.Combine(baseDir, "YarikLauncher.exe");
+
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            string backup = Path.Combine(Path.GetDirectoryName(curExe), "YarikLauncher.old-" + stamp + ".exe");
+            string bat = Path.Combine(Path.GetTempPath(), "yarik-launcher-update-" + stamp + ".bat");
+
+            var sb = new StringBuilder();
+            sb.AppendLine("@echo off");
+            sb.AppendLine("chcp 65001 >nul");
+            sb.AppendLine("ping 127.0.0.1 -n 3 >nul");
+            sb.AppendLine(":wait");
+            sb.AppendLine("tasklist /fi \"imagename eq YarikLauncher.exe\" 2>nul | find /i \"YarikLauncher.exe\" >nul");
+            sb.AppendLine("if not errorlevel 1 (");
+            sb.AppendLine("  ping 127.0.0.1 -n 2 >nul");
+            sb.AppendLine("  goto wait");
+            sb.AppendLine(")");
+            sb.AppendLine("copy /y \"" + curExe + "\" \"" + backup + "\" >nul");
+            sb.AppendLine("if exist \"" + newExe + "\" (");
+            sb.AppendLine("  copy /y \"" + newExe + "\" \"" + curExe + "\" >nul");
+            sb.AppendLine(")");
+            sb.AppendLine("del \"" + bat + "\" >nul 2>&1");
+            sb.AppendLine("start \"\" \"" + curExe + "\"");
+            File.WriteAllText(bat, sb.ToString(), new UTF8Encoding(false));
+
+            SaveSettings();
+            Log("перезапуск с обновлённой версией " + LauncherVersion + " -> новая");
+
+            var psi = new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            Process.Start(psi);
+
+            Close();
+            Application.Exit();
         }
 
         private void StartGame(string mode, string bootLog)
