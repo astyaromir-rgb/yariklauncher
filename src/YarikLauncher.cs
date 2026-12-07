@@ -1416,7 +1416,8 @@ namespace YarikLauncher
             {
                 psi.EnvironmentVariables["KARTOFEL_NET"] = mode;
             }
-            Process.Start(psi);
+            var proc = Process.Start(psi);
+            try { if (proc != null) proc.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
             Log("запуск: mode=" + (mode == "" ? "single" : mode) + "  версия=" + (activeVersion.Length > 0 ? activeVersion : "встроенная"));
         }
     }
