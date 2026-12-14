@@ -1,0 +1,23 @@
+name: build launcher
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: compile
+        shell: powershell
+        run: |
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /out:YarikLauncher.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\YarikLauncher.cs src\AdminPanel.cs
+          if (-not (Test-Path YarikLauncher.exe)) { throw "build failed" }
+          (Get-Item YarikLauncher.exe).VersionInfo.FileVersion
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YarikLauncher
+          path: YarikLauncher.exe
